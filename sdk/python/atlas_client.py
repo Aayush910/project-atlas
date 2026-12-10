@@ -1,8 +1,9 @@
 """
 Zero-Dependency Python 3 Client for PROJECT ATLAS.
 
-Uses only the Python standard library (`urllib.request`, `json`, `os`) so candidates
-can write controllers in Python without installing extra packages.
+Uses only the Python standard library (`http.client`, `urllib.parse`, `json`, `os`)
+with persistent HTTP keep-alive connections so Python controllers can run dense
+kinematics and collision queries quickly without installing extra packages.
 
 When launched via `candidate/atlas.config.json` (`mode: "command"`), the simulator
 sets `ATLAS_SIM_URL` automatically.
@@ -10,32 +11,73 @@ sets `ATLAS_SIM_URL` automatically.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
-import urllib.request
+import urllib.parse
 from typing import Any, Dict, List, Optional
 
 
 class AtlasClient:
     def __init__(self, sim_url: Optional[str] = None, timeout: float = 10.0) -> None:
+        self._conn: Optional[http.client.HTTPConnection] = None
         self.sim_url = (sim_url or os.environ.get("ATLAS_SIM_URL") or "").rstrip("/")
         if not self.sim_url:
             raise RuntimeError(
                 "ATLAS_SIM_URL is not set. Run this script via `npm run sim` / `npm run validate` "
                 "(with candidate/atlas.config.json mode='command'), or pass sim_url explicitly."
             )
+        parsed = urllib.parse.urlparse(self.sim_url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise ValueError(f"Invalid ATLAS_SIM_URL: {self.sim_url!r}")
+        self._scheme = parsed.scheme
+        self._host = parsed.hostname
+        self._port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        self._tool_path = f"{parsed.path.rstrip('/')}/tool"
         self.timeout = timeout
+
+    def _get_conn(self) -> http.client.HTTPConnection:
+        if self._conn is None:
+            cls = http.client.HTTPSConnection if self._scheme == "https" else http.client.HTTPConnection
+            self._conn = cls(self._host, self._port, timeout=self.timeout)
+        return self._conn
+
+    def close(self) -> None:
+        if self._conn is not None:
+            try:
+                self._conn.close()
+            finally:
+                self._conn = None
+
+    def __enter__(self) -> "AtlasClient":
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        self.close()
 
     def call(self, tool: str, *args: Any) -> Dict[str, Any]:
         payload = json.dumps({"tool": tool, "args": list(args)}).encode("utf-8")
-        req = urllib.request.Request(
-            f"{self.sim_url}/tool",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+        headers = {
+            "Content-Type": "application/json",
+            "Connection": "keep-alive",
+        }
+        for attempt in range(2):
+            conn = self._get_conn()
+            try:
+                conn.request("POST", self._tool_path, body=payload, headers=headers)
+                resp = conn.getresponse()
+                body = resp.read().decode("utf-8")
+                if resp.status >= 400:
+                    raise RuntimeError(f"Tool bridge HTTP {resp.status}: {body}")
+                return json.loads(body)
+            except (http.client.HTTPException, OSError):
+                self.close()
+                if attempt == 1:
+                    raise
+        raise RuntimeError("Unreachable")
 
     # --- Sensing & Inspection ---
     def get_robot_spec(self) -> Dict[str, Any]:
