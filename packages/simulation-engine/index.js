@@ -183,7 +183,7 @@ export class SimulationEngine {
         const rad = Math.sqrt(this._rng()) * maxPos;
         const dx = rad * Math.cos(angle);
         const dy = rad * Math.sin(angle);
-        const dz = (this._rng() * 2 - 1) * Math.min(maxPos * 0.5, 0.006);
+        const dz = (this._rng() * 2 - 1) * Math.min(maxPos * 0.25, 0.0025);
         const dyaw = (this._rng() * 2 - 1) * maxYaw;
         this._sensorOffsets.set(cloned.id, { pos: [dx, dy, dz], yaw: dyaw });
       } else {

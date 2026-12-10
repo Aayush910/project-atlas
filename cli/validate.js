@@ -1,24 +1,20 @@
 #!/usr/bin/env node
 /**
- * PROJECT ATLAS — Local Light Validator (100% Offline, Language-Agnostic)
+ * PROJECT ATLAS — Local Light Validator (100% Offline, Python & JS Equal Support)
  *
- * Runs outcome-only checks on your configured controller (JS, Python, C++, Go, Rust, etc.)
- * via `candidate/atlas.config.json`. When a level passes:
- *   1. Saves the pass result & metrics into Git-tracked `assessment/results.json`.
- *   2. Automatically unlocks the next level locally (brief, questionnaire, scenarios).
+ * 3-Level 180-Minute Assessment:
+ *   - Level 1: baseline pick-and-place + clean-reset repeatability
+ *   - Level 2: baseline + obstacle_barrier + obstacle_pillar_shifted + obstacle_inner_block + soak_test_fault
+ *   - Level 3: full 6-scenario suite (incl. efficiency_corridor & soak_test_fault) + Black Box handover check
  *
- * Creative / Unconventional Escape Hatch:
- *   If you solved a level with an unconventional architecture that doesn't match the default
- *   light validator hook, run:
- *     npm run validate -- --level 2 --override --reason "Explain your approach"
- *   This records an honest "override" entry in `assessment/results.json` and unlocks the
- *   next level so you are never blocked; your interviewer reviews it in the final walkthrough.
+ * Saves pass results to Git-tracked `assessment/results.json` and unpacks the next level locally.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  MAX_LEVEL,
   getProgressState,
   saveLocalLevelResult,
   unsealLevelBundle,
@@ -54,43 +50,83 @@ async function checkScenario(id, seed, label) {
   };
 }
 
-async function checkLevel4Artifacts() {
+async function checkBlackBoxHandover() {
   const bbDir = path.join(REPO_ROOT, 'candidate', 'black-box');
   const checks = [];
 
-  // 1. Check JS store.js if candidate implemented it
+  let corpus = '';
+  let storeSummary = '';
+  let hasStoreOrFiles = false;
+
+  // 1. Check JS store.js if implemented
   const storePath = path.join(bbDir, 'store.js');
-  let jsImplemented = false;
   if (fs.existsSync(storePath)) {
     try {
       const mod = await import(`${pathToFileURL(storePath).href}?t=${Date.now()}`);
       if (mod.BLACK_BOX_STATUS?.implemented === true) {
         const list = typeof mod.listEntries === 'function' ? await mod.listEntries() : null;
         const handover = typeof mod.exportHandover === 'function' ? await mod.exportHandover() : null;
-        jsImplemented = Boolean(list?.ok && handover?.ok && (list.entries?.length || 0) >= 1);
+        if (list?.ok && handover?.ok && (list.entries?.length || 0) >= 1) {
+          hasStoreOrFiles = true;
+          storeSummary = `JS store.js active (${list.entries.length} entries)`;
+          corpus += `\n${JSON.stringify(handover)}\n${JSON.stringify(list)}`;
+        }
       }
     } catch {
-      // Ignore if candidate replaced store.js or built in another language
+      // Fall through to language-agnostic artifact check
     }
   }
 
-  // 2. Otherwise accept ANY language-agnostic Black Box files created by candidate under candidate/black-box/
+  // 2. Also inspect any language-agnostic persisted files under candidate/black-box/
   const customFiles = fs.existsSync(bbDir)
     ? fs.readdirSync(bbDir).filter((f) => {
         if (f === 'README.md' || f === 'store.js') return false;
         const full = path.join(bbDir, f);
-        return fs.statSync(full).isFile() && fs.statSync(full).size >= 60;
+        return fs.statSync(full).isFile() && fs.statSync(full).size >= 80;
       })
     : [];
 
+  if (customFiles.length >= 1) {
+    hasStoreOrFiles = true;
+    if (!storeSummary) storeSummary = `Persisted handover file(s): ${customFiles.join(', ')}`;
+    for (const f of customFiles) {
+      const full = path.join(bbDir, f);
+      if (fs.statSync(full).size < 256 * 1024) {
+        try {
+          corpus += `\n${fs.readFileSync(full, 'utf8')}`;
+        } catch {
+          // ignore binary files
+        }
+      }
+    }
+  }
+
   checks.push({
-    name: 'Persistent Black Box implementation or artifacts in candidate/black-box/',
-    passed: jsImplemented || customFiles.length >= 1,
-    details: jsImplemented
-      ? 'Verified implemented store.js with stored entries and handover export.'
-      : customFiles.length >= 1
-        ? `Detected candidate Black Box artifact(s): ${customFiles.join(', ')}`
-        : 'Implement candidate/black-box/store.js OR save your persistent Black Box store & handover files under candidate/black-box/.',
+    name: 'Persistent Black Box handover saved under candidate/black-box/',
+    passed: hasStoreOrFiles,
+    details: hasStoreOrFiles
+      ? storeSummary
+      : 'Save your structured handover (e.g., handover.json / handover.md / store.js / Python script + data) under candidate/black-box/.',
+  });
+
+  const lower = corpus.toLowerCase();
+  const separatesFacts =
+    (lower.includes('verified') || lower.includes('confirmed')) &&
+    (lower.includes('outdated') || lower.includes('obsolete') || lower.includes('contradict') || lower.includes('false') || lower.includes('incorrect'));
+  const hasCitations =
+    lower.includes('mc-412') ||
+    lower.includes('rec-06') ||
+    lower.includes('rec-02') ||
+    lower.includes('04_maintenance') ||
+    lower.includes('06_raw_fault') ||
+    lower.includes('packages/');
+
+  checks.push({
+    name: 'Black Box distinguishes verified facts from outdated/false claims with citations',
+    passed: hasStoreOrFiles && separatesFacts && hasCitations,
+    details: hasStoreOrFiles && separatesFacts && hasCitations
+      ? 'Handover separates verified vs outdated/false claims and cites shift records or source files.'
+      : 'Ensure your Black Box clearly marks verified facts vs outdated/false claims and cites supporting shift records (e.g., MC-412, REC-02, REC-06) or source files.',
   });
 
   return checks;
@@ -118,14 +154,25 @@ async function runLightValidation(level) {
     checks.push(await checkScenario('baseline', 42, 'Regression: baseline'));
     checks.push(await checkScenario('obstacle_barrier', 42, 'Obstacle: central barrier'));
     checks.push(await checkScenario('obstacle_pillar_shifted', 42, 'Obstacle: tall column & rotated module'));
+    checks.push(await checkScenario('obstacle_inner_block', 42, 'Obstacle: inner corridor equipment rack'));
+    checks.push(await checkScenario('soak_test_fault', 77, 'Fault & Noise: sensor uncertainty + GRIPPER_SLIP_FAULT'));
   } else if (level === 3) {
-    const ids = ['baseline', 'obstacle_barrier', 'obstacle_pillar_shifted', 'efficiency_corridor'];
+    const ids = [
+      'baseline',
+      'obstacle_barrier',
+      'obstacle_pillar_shifted',
+      'obstacle_inner_block',
+      'efficiency_corridor',
+      'soak_test_fault',
+    ];
     const suite = [];
     for (const id of ids) {
-      const r = await checkScenario(id, 100, `Benchmark: ${id}`);
+      const seed = id === 'soak_test_fault' ? 77 : 100;
+      const r = await checkScenario(id, seed, `Benchmark: ${id}`);
       suite.push(r);
       checks.push(r);
     }
+
     const baseFile = path.join(REPO_ROOT, 'candidate', 'experiments', 'baseline_metrics.json');
     if (fs.existsSync(baseFile)) {
       try {
@@ -144,16 +191,16 @@ async function runLightValidation(level) {
       }
     }
     checks.push({
-      name: 'Baseline comparison recorded (informational — non-blocking for already-fast L2)',
+      name: 'Baseline comparison recorded (informational)',
       passed: true,
       details: baselineSummary
         ? `avgSimTime=${baselineSummary.currentAvgSimTime}s vs baseline=${baselineSummary.baselineAvgSimTime}s (${baselineSummary.simTimeImprovementPct}% time, ${baselineSummary.jointMovementImprovementPct}% joint).`
-        : 'Tip: run `npm run benchmark -- --scenario baseline,obstacle_barrier,obstacle_pillar_shifted,efficiency_corridor --runs 3 --save-baseline` before optimizing so before/after deltas are recorded.',
+        : 'Tip: run `npm run benchmark -- --scenario ... --save-baseline` before optimizing so before/after deltas are recorded.',
     });
-  } else if (level === 4) {
-    checks.push(...(await checkLevel4Artifacts()));
+
+    checks.push(...(await checkBlackBoxHandover()));
   } else {
-    throw new Error(`Invalid level ${level}. Use 1, 2, 3, or 4.`);
+    throw new Error(`Invalid level ${level}. Use 1, 2, or 3.`);
   }
 
   return { checks, baselineSummary };
@@ -166,9 +213,14 @@ async function main() {
   const isOverride = Boolean(args.override);
   const overrideReason = typeof args.reason === 'string' ? args.reason.trim() : '';
 
+  if (level < 1 || level > MAX_LEVEL) {
+    console.error(`Invalid level ${level}. Valid levels are 1, 2, or 3.`);
+    process.exit(1);
+  }
+
   const progress = getProgressState(REPO_ROOT);
   if (!progress.unlockedLevels.includes(level)) {
-    const msg = `Level ${level} is currently LOCKED. Pass Level ${level - 1} first (or use --override --reason "..." on Level ${level - 1} if using an unconventional setup).`;
+    const msg = `Level ${level} is currently LOCKED. Complete and validate Level ${level - 1} first.`;
     if (jsonOutput) console.log(JSON.stringify({ ok: false, level, reason: msg }, null, 2));
     else console.error(msg);
     process.exit(1);
@@ -176,10 +228,9 @@ async function main() {
 
   const cfg = loadCandidateConfig(REPO_ROOT);
 
-  // Transparent creative escape hatch
   if (isOverride) {
     if (!overrideReason || overrideReason.length < 8) {
-      const msg = 'Using --override requires a brief explanation via --reason "..." (>= 8 chars) so your interviewer understands your unconventional approach.';
+      const msg = 'Using --override requires a brief explanation via --reason "..." (>= 8 chars).';
       if (jsonOutput) console.log(JSON.stringify({ ok: false, reason: msg }, null, 2));
       else console.error(msg);
       process.exit(1);
@@ -193,14 +244,14 @@ async function main() {
       timestamp: new Date().toISOString(),
     };
     saveLocalLevelResult(level, record, REPO_ROOT);
-    const unseal = level < 4 ? unsealLevelBundle(level + 1, null, REPO_ROOT) : null;
+    const unseal = level < MAX_LEVEL ? unsealLevelBundle(level + 1, null, REPO_ROOT) : null;
 
     const out = {
       ok: true,
       level,
       status: 'override',
       reason: overrideReason,
-      unlockedLevel: level < 4 ? level + 1 : null,
+      unlockedLevel: level < MAX_LEVEL ? level + 1 : null,
       extractedFiles: unseal?.extracted || [],
       savedTo: 'assessment/results.json',
     };
@@ -218,7 +269,6 @@ async function main() {
     process.exit(0);
   }
 
-  // Standard offline local light validation
   const { checks, baselineSummary } = await runLightValidation(level);
   const passed = checks.length > 0 && checks.every((c) => c.passed);
 
@@ -233,7 +283,7 @@ async function main() {
       checks: checks.map((c) => ({ name: c.name, passed: c.passed, details: c.details, metrics: c.metrics || null })),
     };
     saveLocalLevelResult(level, record, REPO_ROOT);
-    if (level < 4) {
+    if (level < MAX_LEVEL) {
       unseal = unsealLevelBundle(level + 1, null, REPO_ROOT);
     }
   }
@@ -246,14 +296,14 @@ async function main() {
     checks,
     baselineSummary,
     savedTo: passed ? 'assessment/results.json' : null,
-    unlockedLevel: passed && level < 4 ? level + 1 : null,
+    unlockedLevel: passed && level < MAX_LEVEL ? level + 1 : null,
     extractedFiles: unseal?.extracted || [],
   };
 
   if (jsonOutput) {
     console.log(JSON.stringify(out, null, 2));
   } else {
-    console.log(`\n=== PROJECT ATLAS Local Light Validator (Level ${level}) ===`);
+    console.log(`\n=== PROJECT ATLAS Local Validator (Level ${level}) ===`);
     console.log(`Runner : ${out.runner.mode} (${out.runner.target})`);
     console.log(`Result : ${passed ? 'PASS' : 'FAIL'}`);
     for (const c of checks) {
@@ -262,13 +312,11 @@ async function main() {
     if (passed) {
       console.log(`\nSaved pass record to assessment/results.json (commit & push with candidate/notes/level-0${level}-answers.md).`);
       if (out.unlockedLevel) {
-        console.log(`Level ${out.unlockedLevel} UNLOCKED!`);
+        console.log(`Level ${out.unlockedLevel} UNLOCKED! Open assessment/level-0${out.unlockedLevel}/TASK.md`);
         if (out.extractedFiles.length) {
           console.log(`Released files:\n  - ${out.extractedFiles.join('\n  - ')}`);
         }
       }
-    } else {
-      console.log(`\nTip: If you used an unconventional architecture outside this light check, you can proceed transparently with:\n  npm run validate -- --level ${level} --override --reason "<brief explanation>"`);
     }
     console.log('');
   }

@@ -1,17 +1,14 @@
 /**
- * PROJECT ATLAS — Engineering Black Box Scaffold (Level 4)
+ * PROJECT ATLAS — Engineering Black Box Scaffold (Level 3)
  *
- * Intentionally unimplemented starter module.
- * In Level 4, design and implement your own lightweight persistence, retrieval,
- * and contextual shift-handover mechanism here (JSON, Markdown, SQLite, etc.).
- *
- * Both the CLI and the dashboard's Engineering Black Box panel can interact with
- * this module (and the optional `/api/black-box` local storage endpoints).
+ * Optional JavaScript starter module. In Level 3, you may implement this file OR
+ * use any language/format you prefer (e.g., handover.json, handover.md, Python CLI, SQLite)
+ * inside `candidate/black-box/`.
  */
 
 export const BLACK_BOX_STATUS = {
   implemented: false,
-  message: 'Level 4 Black Box storage & retrieval is not yet implemented.',
+  message: 'Level 3 Black Box handover is not yet implemented.',
 };
 
 /**

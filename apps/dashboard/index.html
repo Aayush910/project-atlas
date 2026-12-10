@@ -112,7 +112,7 @@
       <section class="card log-card">
         <div class="tabs">
           <button class="tab active" data-tab="tab-logs">Execution Log</button>
-          <button class="tab" data-tab="tab-blackbox">Engineering Black Box (L4)</button>
+          <button class="tab" data-tab="tab-blackbox">Engineering Black Box (L3)</button>
         </div>
 
         <div id="tab-logs" class="tab-panel active">
@@ -122,15 +122,14 @@
         <div id="tab-blackbox" class="tab-panel">
           <div id="blackbox-root" class="blackbox-scaffold">
             <p class="muted">
-              <strong>Level 4 Scaffold — Engineering Black Box</strong><br />
-              Implement persistent context storage &amp; retrieval in <code>candidate/black-box/store.js</code>.
-              You can extend this panel via <code>apps/dashboard/src/main.js</code> or build a CLI interface without rewriting the simulator.
+              <strong>Level 3 Scaffold — Engineering Black Box</strong><br />
+              Save your persistent shift handover (e.g., <code>handover.json</code>, <code>handover.md</code>, Python script, or <code>candidate/black-box/store.js</code>) under <code>candidate/black-box/</code>.
             </p>
             <div class="btn-group">
               <button id="btn-bb-load" class="btn-secondary">Check Black Box Store</button>
               <button id="btn-bb-export" class="btn-secondary">Preview Handover</button>
             </div>
-            <pre id="blackbox-output" class="code-box">Status: Not yet implemented (unlock Level 4 to view shift records).</pre>
+            <pre id="blackbox-output" class="code-box">Status: Not yet implemented (unlock Level 3 to view shift records).</pre>
           </div>
         </div>
       </section>

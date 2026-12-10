@@ -1,15 +1,11 @@
 /**
  * PROJECT ATLAS — Level Progression, Local Results Persistence & Packed Unsealing
  *
- * Supports a two-tier workflow:
- *   1. Local Light Validator (100% offline on candidate laptops):
- *      - Keeps Levels 2-4 packed in `assessment/level-0X/sealed.atlas.enc` as a progressive
- *        spoiler guard so candidates focus on one task at a time.
- *      - Records pass/override results and metrics in Git-tracked `assessment/results.json`.
- *      - Unlocks the next level immediately on pass (or transparent `--override --reason`).
- *   2. Private Heavy Evaluator (interviewer-side post-submission audit):
- *      - Re-evaluates submitted Git repositories in bulk against the canonical physics engine
- *        and hidden scenarios, and can also verify Ed25519-signed receipts when used.
+ * 3-Level 180-Minute Assessment Structure:
+ *   - Level 1 (35 min): First Operation (pick-and-place baseline)
+ *   - Level 2 (65 min): Unexpected Obstacles & Real-World Faults
+ *   - Level 3 (65 min): The Black Box (Shift Handover) & Efficiency Challenge
+ *   - Final Demo (15 min)
  */
 
 import fs from 'node:fs';
@@ -23,6 +19,7 @@ export const ASSESSMENT_DIR = __dirname;
 export const PUBLIC_KEY_PATH = path.join(ASSESSMENT_DIR, 'public-key.pem');
 export const UNLOCKS_PATH = path.join(ASSESSMENT_DIR, '.atlas-unlocks.json');
 export const RESULTS_PATH = path.join(ASSESSMENT_DIR, 'results.json');
+export const MAX_LEVEL = 3;
 
 export const LEVEL_METADATA = [
   {
@@ -30,59 +27,41 @@ export const LEVEL_METADATA = [
     slug: 'level-01',
     title: 'First Operation',
     timeMinutes: 35,
-    objective: 'Understand the codebase (or protocol) and implement a reliable baseline pick-and-place mission controller in any language.',
+    objective: 'Understand the simulator and implement a reliable pick-and-place mission controller in Python or JavaScript.',
     criteria: [
-      'Pick up designated energy module (EM-01)',
-      'Place within documented destination tolerance',
-      'Zero collisions or constraint violations',
-      'Clean gripper release and reproducible reset',
+      'Pick up Energy Module EM-01',
+      'Place within 25 mm tolerance and <= 45 mm release height',
+      'Zero collisions or limit violations',
+      'Repeatable from a clean reset',
     ],
   },
   {
     level: 2,
     slug: 'level-02',
-    title: 'The Unexpected Obstacle',
-    timeMinutes: 45,
-    objective: 'Adapt the controller to detect and safely navigate around workspace obstacles across varied layouts.',
+    title: 'Unexpected Obstacles & Faults',
+    timeMinutes: 65,
+    objective: 'Route dynamically around 3D obstacles (wall, tall pillar, inner rack) and handle bounded sensor noise + gripper slip faults.',
     criteria: [
-      'Succeed in supplied obstacle scenarios (barrier + tall pillar)',
-      'Baseline mission remains functional',
-      'Zero collisions; no obstacle bypass or constraint tampering',
-      'Generalize to unseen obstacle layouts (verified in final review)',
+      'Succeed on baseline, obstacle_barrier, obstacle_pillar_shifted, obstacle_inner_block, and soak_test_fault',
+      'Zero collisions and zero constraint violations',
+      'Recover cleanly from GRIPPER_SLIP_FAULT under bounded sensor noise',
+      'Add a custom test scenario under candidate/experiments/',
     ],
   },
   {
     level: 3,
     slug: 'level-03',
-    title: 'The Efficiency Challenge',
-    timeMinutes: 45,
-    objective: 'Benchmark against your Level 2 baseline and improve efficiency while preserving reliability and physical limits.',
+    title: 'The Black Box & Efficiency',
+    timeMinutes: 65,
+    objective: 'Build a persistent shift handover from 7 messy logs and measurably optimize controller performance without breaking safety.',
     criteria: [
-      'Maintain 100% mission success and all physical limits across benchmark suite',
-      'Measure and compare before/after performance reproducibly',
-      'Explain your engineering hypothesis, metrics, and trade-offs',
-    ],
-  },
-  {
-    level: 4,
-    slug: 'level-04',
-    title: 'The Black Box',
-    timeMinutes: 40,
-    objective: 'Build a persistent shift-handover context system (any format/language) from imperfect shift records and prepare for fresh-session continuity.',
-    criteria: [
-      'Context persists across restarts in candidate/black-box/',
-      'Relevant findings are retrievable and traceable to shift records/source files',
-      'Verified facts and outdated/contradicted claims are clearly distinguished',
-      'Fresh session can continue work without repeating debunked hypotheses',
+      '100% pass rate across all 6 scenarios including efficiency_corridor and soak_test_fault',
+      'Saved Level 2 baseline with measured efficiency comparison and trade-off notes',
+      'Persistent Black Box under candidate/black-box/ separating verified facts from outdated/false claims with citations',
     ],
   },
 ];
 
-/**
- * Derive the local spoiler-guard packing key for a level bundle (levels 2..4).
- * NOTE: Local packing prevents accidental spoilers during offline candidate work;
- * true security & hidden tests live strictly in the private heavy evaluator.
- */
 export function deriveLocalPackKey(level) {
   return crypto
     .createHash('sha256')
@@ -122,13 +101,13 @@ export function verifyUnlockReceipt(receipt, publicKeyPem = null) {
 export function readResultsFile(repoRoot = REPO_ROOT) {
   const resultsPath = path.join(repoRoot, 'assessment', 'results.json');
   if (!fs.existsSync(resultsPath)) {
-    return { schemaVersion: 1, levels: {} };
+    return { schemaVersion: 2, levels: {} };
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(resultsPath, 'utf8'));
-    return { schemaVersion: 1, levels: {}, ...parsed };
+    return { schemaVersion: 2, levels: {}, ...parsed };
   } catch {
-    return { schemaVersion: 1, levels: {} };
+    return { schemaVersion: 2, levels: {} };
   }
 }
 
@@ -142,10 +121,6 @@ export function saveLocalLevelResult(level, record, repoRoot = REPO_ROOT) {
   return store;
 }
 
-/**
- * Load current level progression combining local `assessment/results.json`
- * and any cryptographically verified `.atlas-unlocks.json` receipts.
- */
 export function getProgressState(repoRoot = REPO_ROOT) {
   const assessmentDir = path.join(repoRoot, 'assessment');
   const pubKeyPath = path.join(assessmentDir, 'public-key.pem');
@@ -158,22 +133,20 @@ export function getProgressState(repoRoot = REPO_ROOT) {
   const verifiedReceipts = [];
   const rejectedReceipts = [];
 
-  // 1. Read local Git-tracked results.json (written by local light validator)
   const localResults = readResultsFile(repoRoot);
   for (const [lvlStr, rec] of Object.entries(localResults.levels || {})) {
     const lvl = Number(lvlStr);
-    if (!Number.isInteger(lvl) || lvl < 1 || lvl > 4) continue;
+    if (!Number.isInteger(lvl) || lvl < 1 || lvl > MAX_LEVEL) continue;
     if (rec?.status === 'passed') {
       completedLevels.add(lvl);
-      if (lvl < 4) unlockedLevels.add(lvl + 1);
+      if (lvl < MAX_LEVEL) unlockedLevels.add(lvl + 1);
     } else if (rec?.status === 'override') {
       completedLevels.add(lvl);
       overriddenLevels.add(lvl);
-      if (lvl < 4) unlockedLevels.add(lvl + 1);
+      if (lvl < MAX_LEVEL) unlockedLevels.add(lvl + 1);
     }
   }
 
-  // 2. Also verify any Ed25519 receipts if present (evaluator server / official unlock mode)
   if (fs.existsSync(unlocksPath)) {
     try {
       const raw = JSON.parse(fs.readFileSync(unlocksPath, 'utf8'));
@@ -183,7 +156,7 @@ export function getProgressState(repoRoot = REPO_ROOT) {
         if (check.valid) {
           verifiedReceipts.push(r);
           if (Number.isInteger(r.payload.passedLevel)) completedLevels.add(r.payload.passedLevel);
-          if (Number.isInteger(r.payload.unlockedLevel) && r.payload.unlockedLevel <= 4) {
+          if (Number.isInteger(r.payload.unlockedLevel) && r.payload.unlockedLevel <= MAX_LEVEL) {
             unlockedLevels.add(r.payload.unlockedLevel);
           }
         } else {
@@ -228,11 +201,6 @@ export function getProgressState(repoRoot = REPO_ROOT) {
   };
 }
 
-/**
- * Unpack an AES-256-GCM sealed level bundle into the candidate workspace.
- * Supports both local spoiler-guard key (when `releaseKeyHex` omitted on local-packed bundles)
- * and explicit evaluator-issued `releaseKeyHex`.
- */
 export function unsealLevelBundle(level, releaseKeyHex = null, repoRoot = REPO_ROOT) {
   const slug = `level-0${level}`;
   const sealedPath = path.join(repoRoot, 'assessment', slug, 'sealed.atlas.enc');
@@ -301,7 +269,7 @@ export function applyEvaluatorUnlock(receipt, releaseKeyHex = null, repoRoot = R
   fs.writeFileSync(unlocksPath, JSON.stringify(store, null, 2), 'utf8');
 
   let unsealResult = null;
-  if (receipt.payload.unlockedLevel && receipt.payload.unlockedLevel <= 4) {
+  if (receipt.payload.unlockedLevel && receipt.payload.unlockedLevel <= MAX_LEVEL) {
     unsealResult = unsealLevelBundle(receipt.payload.unlockedLevel, releaseKeyHex, repoRoot);
   }
 

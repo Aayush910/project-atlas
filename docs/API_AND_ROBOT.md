@@ -81,11 +81,12 @@ Every tool returns `{ ok: true, code: 'OK', data: ... }` on success, or `{ ok: f
 
 ---
 
-## 4. Using Python, C++, Go, Rust, or Another Language
+## 4. Python, JavaScript, or Another Language (Equal Support)
 
-JavaScript (`candidate/controller/missionController.js`) is the **preferred/default** language because the simulator and 3D viewer run natively on Node.js + Three.js.
+Both **Python** and **JavaScript** are first-class citizens — the simulator engine and 3D viewer run on Node.js + Three.js, and your controller can be written in whichever language you are strongest in.
 
-If you prefer another language, edit `candidate/atlas.config.json`:
+- **JavaScript (default config):** Keep `"mode": "js-module"` in `candidate/atlas.config.json` and edit `candidate/controller/missionController.js`.
+- **Python (zero external packages):** Edit `candidate/atlas.config.json`:
 
 ```json
 {
@@ -94,13 +95,13 @@ If you prefer another language, edit `candidate/atlas.config.json`:
   "timeoutMs": 15000
 }
 ```
-
-- **Python:** Use the zero-dependency client in `sdk/python/atlas_client.py` (starter in `candidate/controller/mission_controller.py`). Method names are snake_case (`client.scan_environment()`, `client.move_to_pose(...)`, `client.check_collision(...)`, etc.).
-- **Any other language:** When launched, your process receives environment variables `ATLAS_SIM_URL`, `ATLAS_SCENARIO`, and `ATLAS_SEED`. Send `POST ${ATLAS_SIM_URL}/tool` with JSON:
+  - *Windows note:* If `python` is not recognized in your terminal, replace `"python ..."` with `"py ..."` in `candidate/atlas.config.json`.
+  - Import `AtlasClient` from `sdk/python/atlas_client.py` (starter in `candidate/controller/mission_controller.py`; run `npm run diagnostic:py` to test). Method names are snake_case (`client.scan_environment()`, `client.move_to_pose(...)`, `client.check_collision(...)`, etc.).
+- **Any other language (C++, Go, Rust, Java):** Set `"mode": "command"`. Your process receives `ATLAS_SIM_URL`, `ATLAS_SCENARIO`, and `ATLAS_SEED` as environment variables. Send `POST ${ATLAS_SIM_URL}/tool` with JSON:
   ```json
   { "tool": "moveToPose", "args": [{ "position": [0.46, -0.34, 0.24], "yaw": 0 }] }
   ```
-  You can print debug logs to stdout/stderr freely; exit with code `0` when done.
+  Print debug logs freely to stdout/stderr; exit with code `0` when done.
 - **Exported 3D & Spec Assets (`assets/`):** `atlas-6r.json`, `atlas-6r.urdf`, and `atlas-6r.glb` are included if you want to inspect the robot in external tools.
 
 ---
@@ -110,16 +111,16 @@ If you prefer another language, edit `candidate/atlas.config.json`:
 ```text
 project-atlas/
 ├── assessment/
-│   ├── level-01/TASK.md          <-- Start here! (Levels 2-4 unlock as you validate)
+│   ├── level-01/TASK.md          <-- Start here! (Levels 2-3 unlock as you validate)
 │   ├── level-01/QUESTIONNAIRE.md <-- 4 brief questions after passing Level 1
 │   └── results.json              <-- Auto-written by `npm run validate` (commit this!)
 ├── candidate/                    <-- PUT ALL YOUR WORK HERE
-│   ├── atlas.config.json         <-- Choose JS (default) or Python/other command
-│   ├── controller/               <-- Your main controller code
+│   ├── atlas.config.json         <-- Choose JS or Python/other command
+│   ├── controller/               <-- Your main controller code (JS or Python)
 │   ├── strategies/               <-- Optional helper modules
-│   ├── experiments/              <-- diagnostic_demo.js, custom scenarios, benchmark notes
-│   ├── black-box/                <-- Level 4 persistent context store
-│   └── notes/                    <-- level-01-answers.md .. level-04-answers.md
+│   ├── experiments/              <-- diagnostic_demo.{js,py}, custom scenarios, benchmark notes
+│   ├── black-box/                <-- Level 3 persistent shift handover
+│   └── notes/                    <-- level-01-answers.md .. level-03-answers.md
 ├── scenarios/public/             <-- Scenario JSON files (baseline.json, etc.)
 ├── docs/API_AND_ROBOT.md         <-- This reference file
 ├── assets/                       <-- Exported atlas-6r.{json,urdf,glb}

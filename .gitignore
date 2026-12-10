@@ -8,3 +8,5 @@ assessment/.atlas-unlocks.json
 candidate/black-box/data.json
 candidate/experiments/baseline_metrics.json
 .env
+__pycache__/
+*.pyc

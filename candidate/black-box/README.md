@@ -1,5 +1,5 @@
-# Engineering Black Box (Level 4 Workspace)
+# Engineering Black Box (Level 3 Workspace)
 
-This directory is reserved for **Level 4 — The Black Box**.
+This directory is reserved for **Level 3 — The Black Box & Efficiency Challenge**.
 
-Once Level 4 is unlocked by the evaluator, inspect `assessment/level-04/` for the problem brief and shift-handover engineering records, then implement your persistent context store and retrieval interface here.
+Once Level 3 unlocks, open `assessment/level-03/TASK.md` and inspect `assessment/level-03/shift-records/`. Save your structured handover (`handover.json`, `handover.md`, Python lookup script, `store.js`, SQLite, etc.) in this folder.
