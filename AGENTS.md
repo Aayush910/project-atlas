@@ -1,26 +1,15 @@
-# AGENTS.md — Repository Guide
+# AGENTS.md — Quick Repo Map
 
-## Layout & Boundaries
-- **Candidate workspace** (edit here):
-  - `candidate/atlas.config.json` — Runner config (default: JavaScript `missionController.js`; supports external commands such as Python/C++/Go/Rust).
-  - `candidate/controller/` — Mission controller implementation.
-  - `candidate/strategies/`, `candidate/experiments/`, `candidate/black-box/`, `candidate/notes/`.
-- **Protected core** (`packages/`):
-  - Do not modify `packages/` to bypass collision detection, limits, or tolerances; final evaluation runs against a separate canonical engine.
-- **Exported robot assets**: `assets/atlas-6r.{json,urdf,glb}`.
-
-## Commands
-```bash
-npm run dev                                        # Three.js dashboard (:5173)
-npm run diagnostic                                 # Single-move diagnostic
-npm run sim -- --scenario baseline --seed 42       # Headless run (--json supported)
-npm run benchmark -- --scenario baseline --runs 5  # Multi-seed benchmark
-npm run validate -- --level 1                      # Local light validator & level unlock
-npm run test                                       # Unit tests
-```
-
-## Docs
-- `docs/ARCHITECTURE.md`
-- `docs/ROBOT_SPEC.md`
-- `docs/TOOLS_API.md`
-- `docs/PROTOCOL.md`
+- **Active Task**: `assessment/level-0X/TASK.md` (start at `assessment/level-01/TASK.md`)
+- **Single API & Robot Reference**: `docs/API_AND_ROBOT.md`
+- **Candidate Code (edit here)**:
+  - `candidate/atlas.config.json` — Default JavaScript (`missionController.js`); supports Python/C++/Go/Rust via `"mode": "command"`.
+  - `candidate/controller/`, `candidate/strategies/`, `candidate/experiments/`, `candidate/black-box/`, `candidate/notes/`.
+- **Protected Core**: Do not edit `packages/` (final grading runs against a separate canonical copy).
+- **Commands**:
+  - `npm run dev` (3D viewer on `:5173`)
+  - `npm run diagnostic`
+  - `npm run sim -- --scenario baseline --seed 42 [--json]`
+  - `npm run benchmark -- --scenario baseline --runs 5`
+  - `npm run validate -- --level 1` (saves pass to `assessment/results.json` & unlocks next `TASK.md`)
+  - `npm run test`

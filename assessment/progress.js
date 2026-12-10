@@ -199,7 +199,7 @@ export function getProgressState(repoRoot = REPO_ROOT) {
     const unlocked = unlockedLevels.has(meta.level);
     const completed = completedLevels.has(meta.level);
     const overridden = overriddenLevels.has(meta.level);
-    const briefPath = path.join(assessmentDir, meta.slug, 'README.md');
+    const briefPath = path.join(assessmentDir, meta.slug, 'TASK.md');
     const briefAvailable = unlocked && fs.existsSync(briefPath);
     return {
       ...meta,

@@ -1,9 +1,9 @@
 /**
  * PROJECT ATLAS — Candidate Mission Controller (INCOMPLETE STARTER)
  *
- * Your mission starts here.
- * Implement `runMission(tools, context)` using the documented low-level tools
- * in `docs/TOOLS_API.md` (e.g., scanEnvironment, getObjectPose, solveIK,
+ * Your mission starts here — open `assessment/level-01/TASK.md` first.
+ * Implement `runMission(tools, context)` using the low-level tools documented
+ * in `docs/API_AND_ROBOT.md` (e.g., scanEnvironment, getObjectPose, solveIK,
  * checkCollision, moveToPose, moveJoints, closeGripper, openGripper, inspectGripper).
  *
  * Rules:
