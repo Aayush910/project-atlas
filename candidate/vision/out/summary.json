@@ -1,0 +1,65 @@
+{
+  "frames": 240,
+  "avg_latency_ms": 3.67,
+  "p95_latency_ms": 6.68,
+  "processing_fps": 272.3,
+  "wall_s": 7.98,
+  "grounding_calls": [
+    {
+      "frame_idx": 0,
+      "reason": "startup",
+      "found": true,
+      "bbox_norm": [
+        0.128125,
+        0.32916666666666666,
+        0.3125,
+        0.5041666666666667
+      ],
+      "confidence": 0.9,
+      "label": "red block",
+      "latency_ms": 414.0,
+      "backend": "mock"
+    },
+    {
+      "frame_idx": 90,
+      "reason": "keyframe",
+      "found": true,
+      "bbox_norm": [
+        0.496875,
+        0.18333333333333332,
+        0.671875,
+        0.4
+      ],
+      "confidence": 0.9,
+      "label": "red block",
+      "latency_ms": 400.7,
+      "backend": "mock"
+    },
+    {
+      "frame_idx": 120,
+      "reason": "reacquire",
+      "found": false,
+      "bbox_norm": null,
+      "confidence": 0.0,
+      "label": "",
+      "latency_ms": 410.7,
+      "backend": "mock"
+    },
+    {
+      "frame_idx": 210,
+      "reason": "keyframe",
+      "found": true,
+      "bbox_norm": [
+        0.4375,
+        0.6625,
+        0.61875,
+        0.8416666666666667
+      ],
+      "confidence": 0.9,
+      "label": "red block",
+      "latency_ms": 402.3,
+      "backend": "mock"
+    }
+  ],
+  "backend": "mock (offline colour heuristic)"
+}
