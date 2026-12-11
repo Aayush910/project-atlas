@@ -113,6 +113,7 @@ class VisionGrounder:
         else:
             self.backend = "mock"
         self.mock_json = mock_json
+        self.mock_box_used = False
         self.mock_latency_s = mock_latency_s
         self.timeout_s = timeout_s
 
@@ -178,6 +179,12 @@ class VisionGrounder:
     def _mock(self, frame, description) -> Dict:
         time.sleep(self.mock_latency_s)  # simulate a slow VLM so non-blocking design is exercised
         if self.mock_json:
+            # A pasted/picked answer describes ONE frame (the first). Re-using it on later
+            # keyframes would drag the tracker back to a stale position, so after the first
+            # call the mock answers "skip" (no new information) and the local tracker leads.
+            if self.mock_box_used:
+                return {"found": False, "skip": True, "bbox_norm": None, "confidence": 0.0}
+            self.mock_box_used = True
             return parse_grounding_json(Path(self.mock_json).read_text(encoding="utf-8"))
         words = re.findall(r"[a-z]+", description.lower())
         ranges = [r for w in words if w in COLOR_HUES for r in COLOR_HUES[w]]

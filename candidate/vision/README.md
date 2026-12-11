@@ -35,6 +35,12 @@ directly in your shell instead of using `.env`. `.env` is git-ignored, so never 
 # Complete video file (fed at its native frame rate, like a live stream)
 python runner.py --prompt "the red coffee mug near the left edge" --video clip.mp4
 
+# Play the video while showing the updating tracking overlay in a compact window
+python runner.py --prompt "the black ring" --video clip.mp4 --show
+
+# Select an object from a frame, review the proposed mask, confirm, then track
+python runner.py --prompt "basketball" --video samples/2.mp4 --start-frame 30 --pick-box --show --out out/basketball
+
 # Live webcam with preview window (press q to quit)
 python runner.py --prompt "the person holding a backpack" --live 0 --show
 
@@ -42,10 +48,21 @@ python runner.py --prompt "the person holding a backpack" --live 0 --show
 python runner.py --prompt "the silver wrench" --live rtsp://host/stream
 python runner.py --prompt "the silver wrench" --live path/to/frames/
 
-# Offline, no key: colour-word mock VLM, or paste a VLM/web-chat JSON answer
-python runner.py --prompt "the red block" --video out/sample_input.mp4 --mock
-python runner.py --prompt "the wrench" --video clip.mp4 --mock-json pasted_answer.json
+# Offline, no key:
+python runner.py --prompt "the red block" --video out/sample_input.mp4 --mock    # colour words only
+python runner.py --prompt "the black ring" --video clip.mp4 --pick-box           # select, preview mask, confirm
+python runner.py --video clip.mp4 --pick-box                                    # prompt is optional for manual selection
+python runner.py --prompt "the wrench" --video clip.mp4 --mock-json pasted_answer.json  # pasted VLM answer
 ```
+
+The mock only understands chromatic colour words (red, blue, green, ...); for anything else
+(e.g. "black ring", "person holding a backpack") use `--pick-box`, a pasted answer, or a real API.
+`--pick-box` opens the selected frame, lets you draw a box, then previews the proposed green mask.
+Press Y/Enter to confirm, R to redraw, or Esc to cancel. Tracking starts only after confirmation.
+With `--pick-box`, `--prompt` is optional and defaults to "selected object".
+`--pick-box` and `--mock-json` ground the selected frame only; after that the local tracker leads.
+
+Your target enters later in the clip? Use `--start-frame N` (also sets which frame `--pick-box` shows).
 
 Options: `--out DIR` (default `out/`), `--no-pace` (process a video as fast as possible),
 `--no-video` (skip annotated.mp4), `--max-frames N`, `--work-width 320` (processing width).
@@ -101,7 +118,14 @@ frames, or the VLM said twice that the object isn't visible; `area_px = 0`, no m
 - Throughput at 640×480 on a 2-core cloud CPU: **~500 FPS, avg 1.96 ms, p95 2.09 ms per frame**
   (`out/benchmark.json`), while VLM calls run in the background.
 
+Real footage check (4K portrait stock clip, 2160×4096, "the black ring in hand"): the ring is
+tracked from hand to resting on a block, ignoring the hand and a same-coloured concrete ring
+nearby. Pipeline ~210 FPS (avg 4.8 ms, p95 7.7 ms); decoding 4K video itself costs ~27 ms/frame.
+
 ## 6. Known limits
+
+- `orientation_deg` is only meaningful for elongated shapes. For round objects (rings, balls)
+  `elongation` ≈ 1 and the angle is unstable by definition; check `elongation` before trusting it.
 
 The local tracker follows **colour appearance**. It is very fast and handles motion, rotation and
 brief occlusion. It gets weaker when the target has the same colours as the background or a

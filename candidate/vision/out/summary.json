@@ -1,65 +1,90 @@
 {
-  "frames": 240,
-  "avg_latency_ms": 3.67,
-  "p95_latency_ms": 6.68,
-  "processing_fps": 272.3,
-  "wall_s": 7.98,
+  "frames": 239,
+  "avg_latency_ms": 1.58,
+  "p95_latency_ms": 2.23,
+  "processing_fps": 634.9,
+  "wall_s": 7.83,
   "grounding_calls": [
     {
       "frame_idx": 0,
       "reason": "startup",
-      "found": true,
-      "bbox_norm": [
-        0.128125,
-        0.32916666666666666,
-        0.3125,
-        0.5041666666666667
-      ],
-      "confidence": 0.9,
-      "label": "red block",
-      "latency_ms": 414.0,
-      "backend": "mock"
-    },
-    {
-      "frame_idx": 90,
-      "reason": "keyframe",
-      "found": true,
-      "bbox_norm": [
-        0.496875,
-        0.18333333333333332,
-        0.671875,
-        0.4
-      ],
-      "confidence": 0.9,
-      "label": "red block",
-      "latency_ms": 400.7,
-      "backend": "mock"
-    },
-    {
-      "frame_idx": 120,
-      "reason": "reacquire",
       "found": false,
       "bbox_norm": null,
       "confidence": 0.0,
-      "label": "",
-      "latency_ms": 410.7,
-      "backend": "mock"
+      "error": "HTTPError: HTTP Error 401: Unauthorized",
+      "latency_ms": 624.5,
+      "backend": "openai"
     },
     {
-      "frame_idx": 210,
-      "reason": "keyframe",
-      "found": true,
-      "bbox_norm": [
-        0.4375,
-        0.6625,
-        0.61875,
-        0.8416666666666667
-      ],
-      "confidence": 0.9,
-      "label": "red block",
-      "latency_ms": 402.3,
-      "backend": "mock"
+      "frame_idx": 28,
+      "reason": "acquire",
+      "found": false,
+      "bbox_norm": null,
+      "confidence": 0.0,
+      "error": "HTTPError: HTTP Error 401: Unauthorized",
+      "latency_ms": 539.8,
+      "backend": "openai"
+    },
+    {
+      "frame_idx": 60,
+      "reason": "acquire",
+      "found": false,
+      "bbox_norm": null,
+      "confidence": 0.0,
+      "error": "HTTPError: HTTP Error 401: Unauthorized",
+      "latency_ms": 428.6,
+      "backend": "openai"
+    },
+    {
+      "frame_idx": 95,
+      "reason": "acquire",
+      "found": false,
+      "bbox_norm": null,
+      "confidence": 0.0,
+      "error": "HTTPError: HTTP Error 401: Unauthorized",
+      "latency_ms": 655.5,
+      "backend": "openai"
+    },
+    {
+      "frame_idx": 128,
+      "reason": "acquire",
+      "found": false,
+      "bbox_norm": null,
+      "confidence": 0.0,
+      "error": "HTTPError: HTTP Error 401: Unauthorized",
+      "latency_ms": 373.1,
+      "backend": "openai"
+    },
+    {
+      "frame_idx": 159,
+      "reason": "acquire",
+      "found": false,
+      "bbox_norm": null,
+      "confidence": 0.0,
+      "error": "HTTPError: HTTP Error 401: Unauthorized",
+      "latency_ms": 490.6,
+      "backend": "openai"
+    },
+    {
+      "frame_idx": 190,
+      "reason": "acquire",
+      "found": false,
+      "bbox_norm": null,
+      "confidence": 0.0,
+      "error": "HTTPError: HTTP Error 401: Unauthorized",
+      "latency_ms": 1000.3,
+      "backend": "openai"
+    },
+    {
+      "frame_idx": 221,
+      "reason": "acquire",
+      "found": false,
+      "bbox_norm": null,
+      "confidence": 0.0,
+      "error": "HTTPError: HTTP Error 401: Unauthorized",
+      "latency_ms": 402.5,
+      "backend": "openai"
     }
   ],
-  "backend": "mock (offline colour heuristic)"
+  "backend": "openai model=gpt-4o-mini url=https://api.openai.com/v1"
 }

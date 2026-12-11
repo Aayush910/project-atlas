@@ -67,6 +67,17 @@ def _hsv(img: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
 
 
+def resize_for_working(frame: np.ndarray, work_width: int) -> np.ndarray:
+    h, w = frame.shape[:2]
+    scale = min(1.0, work_width / w)
+    if scale == 1.0:
+        return frame
+    size = (int(w * scale), int(h * scale))
+    if scale < 0.5:
+        frame = cv2.resize(frame, (size[0] * 2, size[1] * 2), interpolation=cv2.INTER_LINEAR)
+    return cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+
+
 class AppearanceModel:
     """Likelihood-ratio colour model:  ratio = p_obj / (p_obj + p_bg + prior)  per HSV bin."""
 
@@ -118,9 +129,33 @@ def grabcut_mask(frame_small: np.ndarray, box: Tuple[int, int, int, int]) -> np.
     if cv2.countNonZero(m) < 0.15 * w * h:  # GrabCut collapsed -> fall back to inner ellipse
         m = np.zeros((H, W), np.uint8)
         cv2.ellipse(m, (x + w // 2, y + h // 2), (max(2, int(w * 0.4)), max(2, int(h * 0.4))), 0, 0, 360, 255, -1)
-    m = clean_mask(m, 2)
+    m = refine_with_background(frame_small, m, (x, y, w, h))
+    m = clean_mask(m, 1)
     m, _ = select_component(m, prior_xy=(x + w / 2, y + h / 2))
     return m
+
+
+def refine_with_background(frame_small: np.ndarray, m: np.ndarray, box) -> np.ndarray:
+    """Drop mask pixels whose colour is better explained by the background around the box.
+    GrabCut often keeps background seen THROUGH an object (a ring's hole, the gap in a mug
+    handle) or in concave corners; those pixels match the outside colours and are removed."""
+    if cv2.countNonZero(m) == 0:
+        return m
+    x, y, w, h = box
+    H, W = m.shape
+    pad = max(6, int(0.5 * max(w, h)))
+    outside = np.zeros_like(m)
+    outside[max(0, y - pad):min(H, y + h + pad), max(0, x - pad):min(W, x + w + pad)] = 255
+    outside[y:y + h, x:x + w] = 0
+    idx = bin_index(_hsv(frame_small))
+    fg = np.bincount(idx[m > 0], minlength=N_BINS).astype(np.float64)
+    bg = np.bincount(idx[outside > 0], minlength=N_BINS).astype(np.float64)
+    fg /= max(fg.sum(), 1.0)
+    bg /= max(bg.sum(), 1.0)
+    keep_bin = fg > 1.5 * bg            # colour is clearly more typical of the object
+    refined = np.where((m > 0) & keep_bin[idx], 255, 0).astype(np.uint8)
+    # only accept the refinement if it leaves a substantial object
+    return refined if cv2.countNonZero(refined) >= 0.25 * cv2.countNonZero(m) else m
 
 
 class Pipeline:
@@ -144,11 +179,13 @@ class Pipeline:
         self.last_sync_ts: Optional[float] = None     # timestamp of the frame the VLM last grounded
         self.last_submit_wall = -1e9
         self.vlm_not_found_streak = 0
+        self._warned = False
         self.need_confirm = True                      # True after LOST: re-found blobs must be confirmed
         self.bbox_history: Deque[Tuple[int, Optional[Tuple]]] = deque(maxlen=300)
         self._prev_t = None
         self.scale = 1.0
-        self.mask_full: Optional[np.ndarray] = None
+        self.mask_small = np.zeros((1, 1), np.uint8)
+        self.full_shape = (1, 1)
 
     # ----------------------------------------------------------- background helper
     def _ground_to_model(self, job: GroundingJob, resp: Dict) -> Dict:
@@ -167,9 +204,7 @@ class Pipeline:
 
     # -------------------------------------------------------------------- helpers
     def _resize(self, frame: np.ndarray) -> np.ndarray:
-        h, w = frame.shape[:2]
-        s = min(1.0, self.cfg.work_width / w)
-        return frame if s == 1.0 else cv2.resize(frame, (int(w * s), int(h * s)), interpolation=cv2.INTER_AREA)
+        return resize_for_working(frame, self.cfg.work_width)
 
     def _request_grounding(self, frame, ts, reason) -> None:
         if self.async_g.submit(GroundingJob(frame.copy(), self.description, self.frame_idx, ts, reason)):
@@ -191,6 +226,11 @@ class Pipeline:
     def _apply_grounding(self, res, small_shape) -> Optional[Tuple[float, float]]:
         """Merge a finished VLM result. Returns a working-res prior position if the VLM found it."""
         resp, extra = res.response, res.extra
+        if resp.get("skip"):
+            return None  # grounder had no new information (e.g. one-shot pasted answer)
+        if resp.get("error") and not self._warned:
+            print(f"[grounder] {resp.get('backend')}: {resp['error']}", flush=True)
+            self._warned = True
         if not resp.get("found") or "model" not in extra:
             self.vlm_not_found_streak += 1
             # Two consecutive "not visible" answers from the VLM override the local tracker
@@ -276,12 +316,9 @@ class Pipeline:
         self._update_state(found, timestamp_ms)
         report_mask = found is not None and self.status in ("TRACKING", "REACQUIRING")
         geo = None
+        self.mask_small, self.full_shape = (mask_small if report_mask else np.zeros_like(mask_small)), (H0, W0)
         if report_mask:
-            self.mask_full = cv2.resize(mask_small, (W0, H0), interpolation=cv2.INTER_NEAREST)
-            self.mask_full = clean_mask(self.mask_full, max(1, int(self.scale)))
-            geo = mask_geometry(self.mask_full)
-        else:
-            self.mask_full = np.zeros((H0, W0), np.uint8)
+            geo = scale_geometry(mask_geometry(mask_small), self.scale, W0, H0)
 
         disp, vel = None, None
         if geo is not None and self.last_geo is not None and self.last_geo.get("_ts") is not None:
@@ -370,5 +407,31 @@ class Pipeline:
             else:
                 self.status = "REACQUIRING"
 
+    @property
+    def mask_full(self) -> np.ndarray:
+        """Binary mask at the input frame's resolution (built on demand, e.g. for overlays)."""
+        return self.mask_at(self.full_shape)
+
+    def mask_at(self, shape) -> np.ndarray:
+        H, W = shape[:2]
+        return cv2.resize(self.mask_small, (W, H), interpolation=cv2.INTER_NEAREST)
+
     def close(self) -> None:
         self.async_g.close()
+
+
+def scale_geometry(g: Optional[Dict], s: float, W0: int, H0: int) -> Optional[Dict]:
+    """Map geometry measured on the working-resolution mask back to input-frame pixels.
+    Normalised values, percentages and angles are resolution independent."""
+    if g is None or s == 1.0:
+        return g
+    cx, cy = g["centroid_px"][0] * s + (s - 1) / 2, g["centroid_px"][1] * s + (s - 1) / 2
+    x, y, w, h = g["bbox"]
+    out = dict(g)
+    out["centroid_px"] = [round(cx, 2), round(cy, 2)]
+    out["centroid_norm"] = [round(cx / W0, 5), round(cy / H0, 5)]
+    out["bbox"] = [int(round(x * s)), int(round(y * s)), int(round(w * s)), int(round(h * s))]
+    out["obb"] = {"center": [round(g["obb"]["center"][0] * s + (s - 1) / 2, 2), round(g["obb"]["center"][1] * s + (s - 1) / 2, 2)],
+                  "size": [round(v * s, 2) for v in g["obb"]["size"]], "angle_deg": g["obb"]["angle_deg"]}
+    out["area_px"] = int(round(g["area_px"] * s * s))
+    return out
