@@ -5,7 +5,7 @@ Keep notes brief and evidence-driven. Copy this template into `candidate/experim
 ---
 
 ## Experiment #1 — `<Short Title>`
-- **Level / Scenario(s) / Seed(s)**: e.g., Level 3 / `efficiency_corridor` / seeds 100–104
+- **Level / Scenario(s) / Seed(s)**: e.g., Level 2 / `efficiency_corridor` / seeds 100–104
 - **Observation**: What bottleneck, failure mode, or log output triggered this experiment?
 - **Hypothesis**: What specific change should improve what metric (and why)?
 - **Implementation Change**: Files edited and summary of logic change.

@@ -369,7 +369,7 @@ function renderProgress(progress) {
   document.getElementById('levels-list').innerHTML = progress.levels
     .map((l) => {
       const cls = l.completed ? 'done' : l.level === progress.currentLevel ? 'active' : l.unlocked ? '' : 'locked';
-      const tag = l.completed ? 'DONE' : l.unlocked ? 'OPEN' : 'LOCKED';
+      const tag = l.completed ? 'DONE' : l.independent ? 'INDEPENDENT' : l.unlocked ? 'OPEN' : 'LOCKED';
       return `<div class="level-item ${cls}"><span>L${l.level}: ${l.title}</span><strong>${tag}</strong></div>`;
     })
     .join('');
@@ -389,7 +389,7 @@ document.getElementById('btn-pause').addEventListener('click', (e) => {
 document.getElementById('btn-refresh-progress').addEventListener('click', loadScenariosAndProgress);
 elScenario.addEventListener('change', resetScene);
 
-// Level 4 Black Box scaffold hooks
+// Level 2 Black Box scaffold hooks
 document.getElementById('btn-bb-load').addEventListener('click', async () => {
   const res = await blackBoxStore.listEntries();
   document.getElementById('blackbox-output').textContent = JSON.stringify(res, null, 2);

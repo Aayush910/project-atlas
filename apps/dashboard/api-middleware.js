@@ -5,10 +5,10 @@
  *   GET  /api/config              -> candidate/atlas.config.json (JS vs Python/external language)
  *   POST /api/run-controller      -> executes configured candidate controller (any language!) and returns frames/logs
  *   GET  /api/progress            -> verified level progression & saved local pass results
- *   GET  /api/baseline            -> saved Level 2 baseline metrics (if any)
+ *   GET  /api/baseline            -> saved Level 1 baseline metrics (if any)
  *   GET  /api/logs                -> recent execution logs summary
- *   GET  /api/black-box           -> read candidate/black-box/data.json (Level 4 persistence helper)
- *   POST /api/black-box           -> write candidate/black-box/data.json (Level 4 persistence helper)
+ *   GET  /api/black-box           -> read candidate/black-box/data.json (Level 2 persistence helper)
+ *   POST /api/black-box           -> write candidate/black-box/data.json (Level 2 persistence helper)
  */
 
 import fs from 'node:fs';

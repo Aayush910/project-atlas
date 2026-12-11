@@ -3,11 +3,11 @@
  * PROJECT ATLAS — Local Light Validator (100% Offline, Python & JS Equal Support)
  *
  * 3-Level 180-Minute Assessment:
- *   - Level 1: baseline pick-and-place + clean-reset repeatability
- *   - Level 2: baseline + obstacle_barrier + obstacle_pillar_shifted + obstacle_inner_block + soak_test_fault
- *   - Level 3: full 6-scenario suite (incl. efficiency_corridor & soak_test_fault) + Black Box handover check
+ *   - Level 1: baseline (repeatability) + obstacle_barrier + obstacle_pillar_shifted + obstacle_inner_block + soak_test_fault
+ *   - Level 2: full 6-scenario suite (incl. efficiency_corridor & soak_test_fault) + Black Box handover check
+ *   - Level 3: Independent Computer Vision task (candidate/vision/) — live evaluated, no local validator required
  *
- * Saves pass results to Git-tracked `assessment/results.json` and unpacks the next level locally.
+ * Saves pass results for Levels 1–2 to Git-tracked `assessment/results.json` and unpacks Level 2 when Level 1 passes.
  */
 
 import fs from 'node:fs';
@@ -15,6 +15,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   MAX_LEVEL,
+  VALIDATED_MAX_LEVEL,
   getProgressState,
   saveLocalLevelResult,
   unsealLevelBundle,
@@ -150,13 +151,11 @@ async function runLightValidation(level) {
       passed: repeatable,
       details: repeatable ? 'Identical metrics across clean resets.' : 'Runs failed or produced non-deterministic metrics.',
     });
-  } else if (level === 2) {
-    checks.push(await checkScenario('baseline', 42, 'Regression: baseline'));
     checks.push(await checkScenario('obstacle_barrier', 42, 'Obstacle: central barrier'));
     checks.push(await checkScenario('obstacle_pillar_shifted', 42, 'Obstacle: tall column & rotated module'));
     checks.push(await checkScenario('obstacle_inner_block', 42, 'Obstacle: inner corridor equipment rack'));
     checks.push(await checkScenario('soak_test_fault', 77, 'Fault & Noise: sensor uncertainty + GRIPPER_SLIP_FAULT'));
-  } else if (level === 3) {
+  } else if (level === 2) {
     const ids = [
       'baseline',
       'obstacle_barrier',
@@ -200,7 +199,7 @@ async function runLightValidation(level) {
 
     checks.push(...(await checkBlackBoxHandover()));
   } else {
-    throw new Error(`Invalid level ${level}. Use 1, 2, or 3.`);
+    throw new Error(`Invalid validated level ${level}. Use 1 or 2 (Level 3 is an independent CV task with no local validator).`);
   }
 
   return { checks, baselineSummary };
@@ -214,8 +213,30 @@ async function main() {
   const overrideReason = typeof args.reason === 'string' ? args.reason.trim() : '';
 
   if (level < 1 || level > MAX_LEVEL) {
-    console.error(`Invalid level ${level}. Valid levels are 1, 2, or 3.`);
+    console.error(`Invalid level ${level}. Valid levels are 1 or 2 (Level 3 is an independent task with no local validator).`);
     process.exit(1);
+  }
+
+  if (level > VALIDATED_MAX_LEVEL) {
+    const info = {
+      ok: true,
+      level,
+      mode: 'independent-no-validator',
+      message:
+        'Level 3 (Live Prompt-Driven Object Segmentation & Localization) is an independent Computer Vision task with no automated local validator.',
+      taskFile: 'assessment/level-03/TASK.md',
+      workspace: 'candidate/vision/',
+    };
+    if (jsonOutput) {
+      console.log(JSON.stringify(info, null, 2));
+    } else {
+      console.log(`\n=== Level 3 — Independent Computer Vision Task ===`);
+      console.log(`No automated local validator is required for Level 3.`);
+      console.log(`Task brief : assessment/level-03/TASK.md`);
+      console.log(`Workspace  : candidate/vision/`);
+      console.log(`Submit     : Commit candidate/vision/ and candidate/notes/level-03-answers.md for live demo evaluation.\n`);
+    }
+    process.exit(0);
   }
 
   const progress = getProgressState(REPO_ROOT);
@@ -244,14 +265,14 @@ async function main() {
       timestamp: new Date().toISOString(),
     };
     saveLocalLevelResult(level, record, REPO_ROOT);
-    const unseal = level < MAX_LEVEL ? unsealLevelBundle(level + 1, null, REPO_ROOT) : null;
+    const unseal = level < VALIDATED_MAX_LEVEL ? unsealLevelBundle(level + 1, null, REPO_ROOT) : null;
 
     const out = {
       ok: true,
       level,
       status: 'override',
       reason: overrideReason,
-      unlockedLevel: level < MAX_LEVEL ? level + 1 : null,
+      unlockedLevel: level < VALIDATED_MAX_LEVEL ? level + 1 : null,
       extractedFiles: unseal?.extracted || [],
       savedTo: 'assessment/results.json',
     };
@@ -283,7 +304,7 @@ async function main() {
       checks: checks.map((c) => ({ name: c.name, passed: c.passed, details: c.details, metrics: c.metrics || null })),
     };
     saveLocalLevelResult(level, record, REPO_ROOT);
-    if (level < MAX_LEVEL) {
+    if (level < VALIDATED_MAX_LEVEL) {
       unseal = unsealLevelBundle(level + 1, null, REPO_ROOT);
     }
   }
@@ -296,7 +317,7 @@ async function main() {
     checks,
     baselineSummary,
     savedTo: passed ? 'assessment/results.json' : null,
-    unlockedLevel: passed && level < MAX_LEVEL ? level + 1 : null,
+    unlockedLevel: passed && level < VALIDATED_MAX_LEVEL ? level + 1 : null,
     extractedFiles: unseal?.extracted || [],
   };
 
@@ -316,6 +337,8 @@ async function main() {
         if (out.extractedFiles.length) {
           console.log(`Released files:\n  - ${out.extractedFiles.join('\n  - ')}`);
         }
+      } else if (level === VALIDATED_MAX_LEVEL) {
+        console.log(`ATLAS-6R Levels 1–2 complete! Proceed to the independent Level 3 CV task: assessment/level-03/TASK.md`);
       }
     }
     console.log('');

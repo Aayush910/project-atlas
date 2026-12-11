@@ -1,14 +1,14 @@
 /**
- * PROJECT ATLAS — Engineering Black Box Scaffold (Level 3)
+ * PROJECT ATLAS — Engineering Black Box Scaffold (Level 2)
  *
- * Optional JavaScript starter module. In Level 3, you may implement this file OR
+ * Optional JavaScript starter module. In Level 2, you may implement this file OR
  * use any language/format you prefer (e.g., handover.json, handover.md, Python CLI, SQLite)
  * inside `candidate/black-box/`.
  */
 
 export const BLACK_BOX_STATUS = {
   implemented: false,
-  message: 'Level 3 Black Box handover is not yet implemented.',
+  message: 'Level 2 Black Box handover is not yet implemented.',
 };
 
 /**

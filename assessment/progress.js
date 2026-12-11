@@ -2,10 +2,10 @@
  * PROJECT ATLAS — Level Progression, Local Results Persistence & Packed Unsealing
  *
  * 3-Level 180-Minute Assessment Structure:
- *   - Level 1 (35 min): First Operation (pick-and-place baseline)
- *   - Level 2 (65 min): Unexpected Obstacles & Real-World Faults
- *   - Level 3 (65 min): The Black Box (Shift Handover) & Efficiency Challenge
- *   - Final Demo (15 min)
+ *   - Level 1 (60 min): First Operation, Obstacles & Real-World Faults (ATLAS-6R)
+ *   - Level 2 (55 min): The Black Box (Shift Handover) & Efficiency Challenge (ATLAS-6R)
+ *   - Level 3 (55 min): Live Prompt-Driven Object Segmentation & Localization (Independent CV Task — no local validator)
+ *   - Final Demo (10 min)
  */
 
 import fs from 'node:fs';
@@ -20,44 +20,50 @@ export const PUBLIC_KEY_PATH = path.join(ASSESSMENT_DIR, 'public-key.pem');
 export const UNLOCKS_PATH = path.join(ASSESSMENT_DIR, '.atlas-unlocks.json');
 export const RESULTS_PATH = path.join(ASSESSMENT_DIR, 'results.json');
 export const MAX_LEVEL = 3;
+export const VALIDATED_MAX_LEVEL = 2;
 
 export const LEVEL_METADATA = [
   {
     level: 1,
     slug: 'level-01',
-    title: 'First Operation',
-    timeMinutes: 35,
-    objective: 'Understand the simulator and implement a reliable pick-and-place mission controller in Python or JavaScript.',
+    title: 'Pick-and-Place, Obstacles & Faults',
+    timeMinutes: 60,
+    independent: false,
+    requiresValidator: true,
+    objective: 'Build a repeatable ATLAS-6R mission controller that routes dynamically around 3D obstacles and recovers from bounded sensor noise + gripper slip faults.',
     criteria: [
-      'Pick up Energy Module EM-01',
-      'Place within 25 mm tolerance and <= 45 mm release height',
-      'Zero collisions or limit violations',
-      'Repeatable from a clean reset',
+      'Succeed deterministically on baseline (identical metrics across clean resets)',
+      'Succeed on obstacle_barrier, obstacle_pillar_shifted, obstacle_inner_block, and soak_test_fault',
+      'Zero collisions (links, gripper, and carried box) and zero limit violations',
+      'Recover cleanly from GRIPPER_SLIP_FAULT under bounded sensor noise and add a custom scenario under candidate/experiments/',
     ],
   },
   {
     level: 2,
     slug: 'level-02',
-    title: 'Unexpected Obstacles & Faults',
-    timeMinutes: 65,
-    objective: 'Route dynamically around 3D obstacles (wall, tall pillar, inner rack) and handle bounded sensor noise + gripper slip faults.',
+    title: 'The Black Box & Efficiency',
+    timeMinutes: 55,
+    independent: false,
+    requiresValidator: true,
+    objective: 'Build a persistent shift handover from 7 messy logs and measurably optimize controller performance without breaking safety.',
     criteria: [
-      'Succeed on baseline, obstacle_barrier, obstacle_pillar_shifted, obstacle_inner_block, and soak_test_fault',
-      'Zero collisions and zero constraint violations',
-      'Recover cleanly from GRIPPER_SLIP_FAULT under bounded sensor noise',
-      'Add a custom test scenario under candidate/experiments/',
+      '100% pass rate across all 6 scenarios including efficiency_corridor and soak_test_fault',
+      'Saved Level 1 baseline with measured efficiency comparison and trade-off notes',
+      'Persistent Black Box under candidate/black-box/ separating verified facts from outdated/false claims with citations',
     ],
   },
   {
     level: 3,
     slug: 'level-03',
-    title: 'The Black Box & Efficiency',
-    timeMinutes: 65,
-    objective: 'Build a persistent shift handover from 7 messy logs and measurably optimize controller performance without breaking safety.',
+    title: 'Live Prompt-Driven Segmentation (CV)',
+    timeMinutes: 55,
+    independent: true,
+    requiresValidator: false,
+    objective: 'Independent task (no local validator): build a high-FPS plain-English video/frame segmentation and spatial localization pipeline under candidate/vision/.',
     criteria: [
-      '100% pass rate across all 6 scenarios including efficiency_corridor and soak_test_fault',
-      'Saved Level 2 baseline with measured efficiency comparison and trade-off notes',
-      'Persistent Black Box under candidate/black-box/ separating verified facts from outdated/false claims with citations',
+      'Supports both live frame-by-frame streams and complete video files through one core API',
+      'Decouples slow VLM/LLM grounding (env-var API adapter + offline test mode) from >= 15 FPS CPU mask tracking',
+      'Computes cleaned mask centroid, bounding box, orientation angle, area, and LOST/REACQUIRING/TRACKING status',
     ],
   },
 ];
@@ -129,7 +135,7 @@ export function getProgressState(repoRoot = REPO_ROOT) {
 
   const completedLevels = new Set();
   const overriddenLevels = new Set();
-  const unlockedLevels = new Set([1]);
+  const unlockedLevels = new Set([1, 3]);
   const verifiedReceipts = [];
   const rejectedReceipts = [];
 
@@ -139,11 +145,11 @@ export function getProgressState(repoRoot = REPO_ROOT) {
     if (!Number.isInteger(lvl) || lvl < 1 || lvl > MAX_LEVEL) continue;
     if (rec?.status === 'passed') {
       completedLevels.add(lvl);
-      if (lvl < MAX_LEVEL) unlockedLevels.add(lvl + 1);
+      if (lvl < VALIDATED_MAX_LEVEL) unlockedLevels.add(lvl + 1);
     } else if (rec?.status === 'override') {
       completedLevels.add(lvl);
       overriddenLevels.add(lvl);
-      if (lvl < MAX_LEVEL) unlockedLevels.add(lvl + 1);
+      if (lvl < VALIDATED_MAX_LEVEL) unlockedLevels.add(lvl + 1);
     }
   }
 
@@ -186,7 +192,10 @@ export function getProgressState(repoRoot = REPO_ROOT) {
   });
 
   const highestUnlocked = Math.max(...unlockedLevels);
-  const currentLevel = levels.find((l) => l.unlocked && !l.completed)?.level || highestUnlocked;
+  const currentLevel =
+    levels.find((l) => !l.independent && l.unlocked && !l.completed)?.level ||
+    levels.find((l) => l.unlocked && !l.completed)?.level ||
+    highestUnlocked;
 
   return {
     currentLevel,

@@ -111,17 +111,20 @@ Both **Python** and **JavaScript** are first-class citizens — the simulator en
 ```text
 project-atlas/
 ├── assessment/
-│   ├── level-01/TASK.md          <-- Start here! (Levels 2-3 unlock as you validate)
+│   ├── level-01/TASK.md          <-- Start here! (Pick-and-place, obstacles & faults)
 │   ├── level-01/QUESTIONNAIRE.md <-- 4 brief questions after passing Level 1
-│   └── results.json              <-- Auto-written by `npm run validate` (commit this!)
+│   ├── level-02/                 <-- Unlocks after passing Level 1 (Black Box & Efficiency)
+│   ├── level-03/TASK.md          <-- Independent Level 3 CV task (open immediately, no validator)
+│   └── results.json              <-- Auto-written by `npm run validate` for Levels 1–2 (commit this!)
 ├── candidate/                    <-- PUT ALL YOUR WORK HERE
-│   ├── atlas.config.json         <-- Choose JS or Python/other command
-│   ├── controller/               <-- Your main controller code (JS or Python)
+│   ├── atlas.config.json         <-- Choose JS or Python/other command (Levels 1–2)
+│   ├── controller/               <-- Your main ATLAS-6R controller code (JS or Python)
 │   ├── strategies/               <-- Optional helper modules
 │   ├── experiments/              <-- diagnostic_demo.{js,py}, custom scenarios, benchmark notes
-│   ├── black-box/                <-- Level 3 persistent shift handover
+│   ├── black-box/                <-- Level 2 persistent shift handover
+│   ├── vision/                   <-- Level 3 independent live segmentation & localization pipeline
 │   └── notes/                    <-- level-01-answers.md .. level-03-answers.md
-├── scenarios/public/             <-- Scenario JSON files (baseline.json, etc.)
+├── scenarios/public/             <-- Scenario JSON files (baseline, obstacles, soak_test_fault; efficiency_corridor unlocks in L2)
 ├── docs/API_AND_ROBOT.md         <-- This reference file
 ├── assets/                       <-- Exported atlas-6r.{json,urdf,glb}
 ├── apps/dashboard/               <-- 3D Three.js viewer (`npm run dev`)

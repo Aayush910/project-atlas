@@ -21,9 +21,9 @@ export async function runMission(tools, context = {}) {
   const state = tools.getRobotState().data;
 
   // TODO (Level 1):
-  // 1. Inspect `env.objects`, `env.destination`, and `env.platforms`.
-  // 2. Design and execute a safe, collision-free pick-and-place movement sequence.
-  // 3. Verify grasp and release using `inspectGripper()` and `getMissionStatus()`.
+  // 1. Inspect `env.objects`, `env.destination`, `env.platforms`, and `env.obstacles`.
+  // 2. Plan and execute a dynamic, collision-free pick-and-place movement sequence.
+  // 3. Verify grasp/release with `inspectGripper()` (retry on `GRIPPER_SLIP_FAULT`) and `getMissionStatus()`.
 
   return {
     controller: 'starter-incomplete',
