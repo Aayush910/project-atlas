@@ -33,7 +33,11 @@ from atlas_client import AtlasClient  # noqa: E402
 from path_planner import Planner, wrap_yaw_square  # noqa: E402
 
 SPEED = 1.0                     # max allowed speedScale (<= 1.0)
-HOVER_OFFSETS = [0.10, 0.14, 0.18, 0.24, 0.30]   # approach heights above grasp/place
+# Pre-grasp hover heights above the grasp point. The final pick approach is kept vertical
+# because unheld modules are NOT in the collision model (packages/collision-engine), so the
+# planner could otherwise sweep the jaws through the module. 0.06 m keeps the jaw tips
+# ~2 cm above the module top.
+HOVER_OFFSETS = [0.06, 0.08, 0.10, 0.14, 0.18, 0.24, 0.30]
 GRASP_Z_OFFSETS = [0.0, 0.008, 0.016]            # grasp tolerance is 28 mm in Z
 RELEASE_CLEARANCE = 0.006       # object bottom this far above platform at release (<45 mm)
 MAX_GRASP_ATTEMPTS = 4
@@ -82,9 +86,9 @@ class Mission:
                 return contact, hover
         return contact, None
 
-    def route(self, goal_q, yaw, label: str) -> None:
+    def route(self, goal_q, yaw, label: str, extra_nodes=()) -> None:
         start = self.joints()
-        path = self.planner.plan(start, goal_q, yaw, SPEED)
+        path = self.planner.plan(start, goal_q, yaw, SPEED, extra_nodes)
         if path is None:
             raise MissionError(f"no collision-free route found for '{label}'")
         log(f"{label}: {len(path)} segment(s)")
@@ -141,15 +145,17 @@ class Mission:
 
         # Box is now attached: previous collision results no longer apply
         self.planner.reset_cache()
-        # Lift straight back up to the pick hover pose (re-checked with the box attached)
-        if self.planner.seg_free(self.joints(), pick_hover, 0.0):
-            self.move(pick_hover, "lift")
 
+        # Level 2 optimisation: no separate "lift" and "descend" commands. The planner goes
+        # straight from the grasp pose to the release pose when that swept segment (arm +
+        # carried box vs. platforms/obstacles) is clear; otherwise the pick hover, place
+        # hover and sampled vias are offered as optional waypoints. Each skipped waypoint
+        # saves 0.15 s overhead plus an accel/decel stop.
         contact, hover = self.approach_pair(tcp_target, yaw, self.joints())
-        if hover is None:
-            raise MissionError("no collision-free place approach found")
-        self.route(hover, yaw, "to-place-hover")
-        self.move(contact, "descend-to-place")
+        if contact is None:
+            raise MissionError("no collision-free release pose found")
+        extras = [pick_hover] + ([hover] if hover is not None else [])
+        self.route(contact, yaw, "to-release", extras)
 
         r = self.c.open_gripper()
         if not r.get("ok"):

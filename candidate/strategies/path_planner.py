@@ -22,17 +22,34 @@ import heapq
 import math
 from typing import Dict, List, Optional, Sequence, Tuple
 
-# Max joint speeds (rad/s) from docs/API_AND_ROBOT.md
+# Joint limits from packages/robot-model/index.js (vmax rad/s, amax rad/s^2)
 JOINT_VMAX = [2.2, 2.0, 2.4, 3.2, 3.2, 4.0]
+JOINT_AMAX = [5.5, 5.0, 6.0, 8.0, 8.0, 10.0]
 MOVE_OVERHEAD_S = 0.15  # dispatch/settle overhead per move command
 
 Joints = List[float]
 
 
 def move_time(a: Sequence[float], b: Sequence[float], speed: float = 1.0) -> float:
-    """Estimated time for a joint move (slowest joint dominates) + fixed overhead."""
-    t = max(abs(x - y) / v for x, y, v in zip(a, b, JOINT_VMAX))
-    return MOVE_OVERHEAD_S + t / speed
+    """Exact simulator move time: synchronized trapezoidal profile (same formula as
+    computeJointMoveDuration in packages/robot-model/index.js) + command overhead.
+    Every waypoint is a full stop, so extra waypoints pay accel/decel + 0.15 s."""
+    t_max = 0.0
+    for x, y, v, acc in zip(a, b, JOINT_VMAX, JOINT_AMAX):
+        dq = abs(x - y)
+        if dq < 1e-9:
+            continue
+        v, acc = v * speed, acc * speed
+        t = 2 * math.sqrt(dq / acc) if dq <= v * v / acc else dq / v + v / acc
+        t_max = max(t_max, t)
+    return MOVE_OVERHEAD_S + t_max
+
+
+JOINT_WEIGHT = 0.03  # s per rad: small tie-breaker so equal-time routes prefer less joint travel
+
+
+def edge_cost(a: Sequence[float], b: Sequence[float], speed: float = 1.0) -> float:
+    return move_time(a, b, speed) + JOINT_WEIGHT * sum(abs(x - y) for x, y in zip(a, b))
 
 
 def wrap_yaw_square(yaw: float) -> float:
@@ -92,9 +109,9 @@ class Planner:
     # ---------------------------------------------------------------- sampling
     def _via_nodes(self, start: Joints, goal: Joints, yaw: float, margin: float) -> List[Joints]:
         ws = self.ws
-        radii = [0.36, 0.50, 0.64]
-        heights = [0.30, 0.45, 0.60, 0.75, 0.92]
-        n_ang = 16
+        radii = [0.32, 0.44, 0.56, 0.68]
+        heights = [0.22, 0.32, 0.45, 0.60, 0.75, 0.92]
+        n_ang = 24
         nodes: List[Joints] = []
         for z in heights:
             for r in radii:
@@ -116,23 +133,26 @@ class Planner:
         return nodes
 
     # ----------------------------------------------------------------- planning
-    def plan(self, start: Joints, goal: Joints, yaw: float, speed: float = 1.0) -> Optional[List[Joints]]:
-        """Return a list of joint waypoints (excluding start, including goal) or None."""
+    def plan(self, start: Joints, goal: Joints, yaw: float, speed: float = 1.0,
+             extra_nodes: Sequence[Joints] = ()) -> Optional[List[Joints]]:
+        """Return a list of joint waypoints (excluding start, including goal) or None.
+        `extra_nodes` (e.g. hover poses) are offered to the roadmap as optional vias."""
         for margin in (self.margin, 0.0):
             if self.seg_free(start, goal, margin):
                 return [list(goal)]
-            path = self._lazy_prm(start, goal, yaw, speed, margin)
+            path = self._lazy_prm(start, goal, yaw, speed, margin, extra_nodes)
             if path:
                 return path
         return None
 
-    def _lazy_prm(self, start, goal, yaw, speed, margin) -> Optional[List[Joints]]:
-        nodes = [list(start), list(goal)] + self._via_nodes(start, goal, yaw, margin)
+    def _lazy_prm(self, start, goal, yaw, speed, margin, extra_nodes=()) -> Optional[List[Joints]]:
+        extras = [list(q) for q in extra_nodes if self.pose_free(q, margin)]
+        nodes = [list(start), list(goal)] + extras + self._via_nodes(start, goal, yaw, margin)
         n = len(nodes)
         cost = [[0.0] * n for _ in range(n)]
         for i in range(n):
             for j in range(i + 1, n):
-                cost[i][j] = cost[j][i] = move_time(nodes[i], nodes[j], speed)
+                cost[i][j] = cost[j][i] = edge_cost(nodes[i], nodes[j], speed)
         # Sparse neighbourhood: k cheapest neighbours per node (symmetric);
         # start and goal connect to every node.
         k = 24
